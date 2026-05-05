@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Monitor — ESP32 Dashboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <div class="header-title">IoT Monitor</div>
+      <div class="header-sub" id="broker-sub">broker.hivemq.com · smk/iot · menghubungkan...</div>
+    </div>
+    <div class="mqtt-pill" id="mqtt-pill">
+      <div class="mqtt-dot"></div>
+      <span id="mqtt-status-txt">Menghubungkan</span>
+    </div>
+  </div>
+
+  <!-- Notice -->
+  <div class="notice" id="notice-box">
+    <strong>Mode Simulasi Aktif</strong>
+    Dashboard ini terhubung ke broker MQTT publik. Pastikan ESP32 sudah online dan publish ke topik yang sama agar data sensor tampil real-time. Selama belum ada data masuk, dashboard menggunakan data simulasi.
+  </div>
+
+  <!-- Heat Alert -->
+  <div class="heat-alert" id="heat-alert">
+    <div class="heat-alert-icon">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <path d="M10 2L2 16h16L10 2z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M10 8v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="10" cy="14.5" r="0.8" fill="currentColor"/>
+      </svg>
+    </div>
+    <div class="heat-alert-body">
+      <div class="heat-alert-title">⚠ Peringatan Suhu Panas Terdeteksi!</div>
+      <div class="heat-alert-msg" id="heat-alert-msg">Suhu melebihi 31°C. Segera periksa kondisi ruangan atau perangkat.</div>
+    </div>
+    <button class="heat-alert-close" onclick="dismissAlert()" title="Tutup">✕</button>
+  </div>
+
+  <!-- Sensor -->
+  <div class="label">Sensor DHT11 — GPIO 33</div>
+  <div class="row gap-md">
+    <div class="card sensor-card">
+      <div class="sensor-icon">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+          <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M7 4v3l1.5 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+        Suhu
+      </div>
+      <div class="sensor-val"><span id="temp-val">--.-</span><span class="sensor-unit">°C</span></div>
+      <div class="sensor-sub" id="temp-src">menunggu data...</div>
+      <div class="badge badge-warm" id="temp-badge">--</div>
+    </div>
+    <div class="card sensor-card">
+      <div class="sensor-icon">
+        <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+          <path d="M7 2C7 2 3 6.5 3 9a4 4 0 008 0C11 6.5 7 2 7 2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+        </svg>
+        Kelembaban
+      </div>
+      <div class="sensor-val"><span id="hum-val">--.-</span><span class="sensor-unit">%</span></div>
+      <div class="sensor-sub" id="hum-src">menunggu data...</div>
+      <div class="badge badge-normal" id="hum-badge">--</div>
+    </div>
+  </div>
+
+  <!-- LED -->
+  <div class="label">Indikator LED</div>
+  <div class="card card-sm gap-md">
+    <div class="led-strip">
+      <div class="led-label">Status suhu berdasarkan threshold Arduino</div>
+      <div class="led-group"><div class="led led-off" id="led-g"></div><div class="led-txt">Normal &lt;26.9°C</div></div>
+      <div class="led-group"><div class="led led-off" id="led-y"></div><div class="led-txt">Hangat &lt;31°C</div></div>
+      <div class="led-group"><div class="led led-off" id="led-r"></div><div class="led-txt">Panas ≥31°C</div></div>
+    </div>
+  </div>
+
+  <!-- Relay -->
+  <div class="label">Kontrol Relay — Kirim perintah MQTT ke smk/iot/control2</div>
+  <div class="row gap-md" id="relay-grid"></div>
+
+  <!-- Log -->
+  <div class="label">Log Aktivitas</div>
+  <div class="card" style="padding:0; margin-bottom:18px;">
+    <div class="log-header">
+      <span class="log-title">Aktivitas terbaru</span>
+      <div class="log-filter">
+        <button class="fbtn active" onclick="setFilter('all',this)">Semua</button>
+        <button class="fbtn" onclick="setFilter('relay',this)">Relay</button>
+        <button class="fbtn" onclick="setFilter('sensor',this)">Sensor</button>
+        <button class="fbtn" onclick="setFilter('mqtt',this)">MQTT</button>
+      </div>
+    </div>
+    <div class="log-body" id="log-body">
+      <div class="log-empty" id="log-empty">Belum ada aktivitas...</div>
+    </div>
+  </div>
+
+  <!-- MQTT Config -->
+  <div class="label">Konfigurasi MQTT</div>
+  <div class="card card-sm gap-md">
+    <div class="info-row"><span class="info-k">broker</span><span class="info-v">broker.hivemq.com:8884 (WSS)</span></div>
+    <div class="info-row"><span class="info-k">sub · suhu</span><span class="info-v">smk/iot/sensorsuhu2</span></div>
+    <div class="info-row"><span class="info-k">sub · kelembaban</span><span class="info-v">smk/iot/sensorkelembaban2</span></div>
+    <div class="info-row"><span class="info-k">pub · kontrol</span><span class="info-v">smk/iot/control2</span></div>
+    <div class="info-row"><span class="info-k">format perintah</span><span class="info-v">R1_ON / R1_OFF … R4_ON / R4_OFF</span></div>
+    <div class="info-row"><span class="info-k">interval sensor</span><span class="info-v">3000 ms</span></div>
+  </div>
+
+  <!-- Reset -->
+  <button class="reset-btn" onclick="resetAll()">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+      <path d="M2 7a5 5 0 1 0 1-3M2 2v3h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Reset Semua Relay (kirim R1_OFF s.d R4_OFF)
+  </button>
+  <div class="footer" id="footer">—</div>
+
+</div>
+<script>
+  /*
+    LOGIKA RELAY (sesuai Arduino — relay aktif LOW)
+    ─────────────────────────────────────────────────
+    relayState[i] = true  → relay MENYALA → digitalWrite LOW
+    relayState[i] = false → relay MATI    → digitalWrite HIGH
+
+    Payload MQTT yang dikirim:
+    "R1_OFF" → relayState[0] = true  (nyala) ← sesuai kode Arduino
+    "R1_ON"  → relayState[0] = false (mati)  ← sesuai kode Arduino
+  */
+
+  const BROKER       = 'wss://broker.hivemq.com:8884/mqtt';
+  const T_SUHU       = 'smk/iot/sensorsuhu2';
+  const T_HUM        = 'smk/iot/sensorkelembaban2';
+  const T_CTRL       = 'smk/iot/control2';
+  const RELAY_LABELS = ['Relay 1', 'Relay 2', 'Relay 3', 'Relay 4'];
+
+  let relayState       = [false, false, false, false];
+  let logs             = [];
+  let activeFilter     = 'all';
+  let mqttClient       = null;
+  let simInterval      = null;
+  let isMqttConnected  = false;
+  let lastTempStatus   = null;
+  let simTemp          = 28.5;
+  let simHum           = 62.0;
+  let lastUpdate       = null;
+
+  /* ── MQTT ── */
+  function connectMQTT() {
+    const clientId = 'dashboard-' + Math.random().toString(36).substr(2, 8);
+    try {
+      mqttClient = mqtt.connect(BROKER, { clientId, clean: true, connectTimeout: 8000 });
+    } catch (e) {
+      setMqttStatus('error');
+      addLog('system', 'Gagal membuat koneksi MQTT: ' + e.message);
+      startSim();
+      return;
+    }
+
+    mqttClient.on('connect', () => {
+      isMqttConnected = true;
+      setMqttStatus('connected');
+      stopSim();
+      mqttClient.subscribe([T_SUHU, T_HUM], { qos: 0 });
+      addLog('mqtt', 'Terhubung ke broker.hivemq.com via WebSocket');
+      addLog('mqtt', 'Subscribe: ' + T_SUHU + ' & ' + T_HUM);
+      document.getElementById('notice-box').style.display = 'none';
+    });
+
+    mqttClient.on('message', (topic, payload) => {
+      const val = payload.toString().trim();
+      if (topic === T_SUHU) {
+        const t = parseFloat(val);
+        if (!isNaN(t)) updateTemp(t, 'ESP32');
+      } else if (topic === T_HUM) {
+        const h = parseFloat(val);
+        if (!isNaN(h)) updateHum(h, 'ESP32');
+      }
+    });
+
+    mqttClient.on('error', () => {
+      setMqttStatus('error');
+      if (!isMqttConnected) startSim();
+    });
+
+    mqttClient.on('close', () => {
+      if (isMqttConnected) {
+        isMqttConnected = false;
+        setMqttStatus('error');
+        addLog('mqtt', 'Koneksi MQTT terputus');
+        startSim();
+      }
+    });
+  }
+
+  function publishRelay(idx, turnOn) {
+    const n       = idx + 1;
+    const payload = turnOn ? `R${n}_ON` : `R${n}_OFF`;
+    if (mqttClient && isMqttConnected) {
+      mqttClient.publish(T_CTRL, payload, { qos: 0 });
+      addLog('mqtt', `Publish → ${T_CTRL}: "${payload}"`);
+    } else {
+      addLog('mqtt', `[Simulasi] Akan publish: "${payload}" ke ${T_CTRL}`);
+    }
+  }
+
+  /* ── Status pill ── */
+  function setMqttStatus(state) {
+    const pill = document.getElementById('mqtt-pill');
+    const txt  = document.getElementById('mqtt-status-txt');
+    const sub  = document.getElementById('broker-sub');
+    pill.className  = 'mqtt-pill ' + (state === 'connected' ? 'connected' : state === 'error' ? 'error' : '');
+    txt.textContent = state === 'connected' ? 'MQTT Live' : state === 'error' ? 'Terputus' : 'Menghubungkan';
+    sub.textContent = state === 'connected'
+      ? 'broker.hivemq.com · smk/iot · terhubung'
+      : state === 'error'
+      ? 'broker.hivemq.com · smk/iot · tidak terhubung'
+      : 'broker.hivemq.com · smk/iot · menghubungkan...';
+  }
+
+  /* ── Simulasi fallback ── */
+  function startSim() {
+    if (simInterval) return;
+    addLog('system', 'Mode simulasi aktif — ESP32 belum terdeteksi');
+    simInterval = setInterval(runSim, 3000);
+    runSim();
+  }
+  function stopSim() {
+    if (simInterval) { clearInterval(simInterval); simInterval = null; }
+  }
+  function runSim() {
+    simTemp += (Math.random() - .5) * .8;
+    simTemp  = Math.max(24, Math.min(34, simTemp));
+    simHum  += (Math.random() - .5) * 1.5;
+    simHum   = Math.max(40, Math.min(85, simHum));
+    updateTemp(+simTemp.toFixed(1), 'simulasi');
+    updateHum(+simHum.toFixed(1),  'simulasi');
+    addLog('sensor', `[Sim] Suhu: ${simTemp.toFixed(1)}°C, Kelembaban: ${simHum.toFixed(1)}%`);
+  }
+
+  /* ── Sensor ── */
+  function updateTemp(t, src) {
+    document.getElementById('temp-val').textContent = t.toFixed(1);
+    document.getElementById('temp-src').textContent = 'dari ' + src + ' · ' + ts();
+    updateTempBadge(t);
+    updateLED(t);
+    checkTempStatus(t);
+    lastUpdate = new Date();
+    updateFooter();
+  }
+  function updateHum(h, src) {
+    document.getElementById('hum-val').textContent = h.toFixed(1);
+    document.getElementById('hum-src').textContent = 'dari ' + src + ' · ' + ts();
+    const badge = document.getElementById('hum-badge');
+    badge.textContent = h < 40 ? 'Kering' : h < 70 ? 'Normal' : 'Lembab';
+    badge.className   = 'badge ' + (h < 70 ? 'badge-normal' : 'badge-warm');
+  }
+  function updateTempBadge(t) {
+    const badge = document.getElementById('temp-badge');
+    if      (t < 26.9) { badge.textContent = 'Normal'; badge.className = 'badge badge-normal'; }
+    else if (t < 31.0) { badge.textContent = 'Hangat'; badge.className = 'badge badge-warm'; }
+    else               { badge.textContent = 'Panas';  badge.className = 'badge badge-hot'; }
+  }
+  function updateLED(t) {
+    document.getElementById('led-g').className = 'led led-off';
+    document.getElementById('led-y').className = 'led led-off';
+    document.getElementById('led-r').className = 'led led-off';
+    if      (t < 26.9) document.getElementById('led-g').className = 'led led-g';
+    else if (t < 31.0) document.getElementById('led-y').className = 'led led-y';
+    else               document.getElementById('led-r').className = 'led led-r';
+  }
+  function checkTempStatus(t) {
+    const s      = t < 26.9 ? 'normal' : t < 31.0 ? 'warm' : 'hot';
+    const labels = { normal: 'Normal (<26.9°C)', warm: 'Hangat (26.9–31°C)', hot: 'Panas (≥31°C)' };
+    if (s !== lastTempStatus) {
+      if (lastTempStatus !== null)
+        addLog('sensor', `Status suhu berubah: ${labels[lastTempStatus]} → ${labels[s]}`);
+      lastTempStatus = s;
+    }
+    showHeatAlert(s, t);
+  }
+
+  let alertDismissed = false;
+  function showHeatAlert(status, t) {
+    const alert = document.getElementById('heat-alert');
+    const msg   = document.getElementById('heat-alert-msg');
+    if (status === 'hot') {
+      if (!alertDismissed) {
+        msg.textContent = `Suhu terdeteksi ${t.toFixed(1)}°C (≥31°C). Segera periksa kondisi ruangan atau perangkat!`;
+        alert.classList.add('visible');
+      }
+    } else {
+      alert.classList.remove('visible');
+      alertDismissed = false;
+    }
+  }
+  function dismissAlert() {
+    document.getElementById('heat-alert').classList.remove('visible');
+    alertDismissed = true;
+  }
+
+  /* ── Relay ── */
+  function renderRelays() {
+    const grid = document.getElementById('relay-grid');
+    grid.innerHTML = '';
+    relayState.forEach((on, i) => {
+      const card = document.createElement('div');
+      card.className    = 'card relay-card' + (on ? ' on' : '');
+      card.style.padding = '14px 16px';
+      card.innerHTML    = `
+        <div class="relay-toggle"></div>
+        <div class="relay-info">
+          <div class="relay-name">${RELAY_LABELS[i]}</div>
+          <div class="relay-state">${on ? `R${i+1}_ON · menyala` : `R${i+1}_OFF · mati`}</div>
+        </div>`;
+      card.onclick = () => toggleRelay(i);
+      grid.appendChild(card);
+    });
+  }
+  function toggleRelay(i) {
+    const turnOn   = !relayState[i];
+    relayState[i]  = turnOn;
+    publishRelay(i, turnOn);
+    addLog('relay', `${RELAY_LABELS[i]} → ${turnOn ? 'MENYALA' : 'MATI'}`);
+    renderRelays();
+  }
+  function resetAll() {
+    const wasOn    = relayState.filter(Boolean).length;
+    relayState     = [false, false, false, false];
+    for (let i = 0; i < 4; i++) publishRelay(i, false);
+    addLog('reset', `Reset: ${wasOn} relay dimatikan — R1_ON s.d R4_ON dikirim`);
+    renderRelays();
+  }
+
+  /* ── Log ── */
+  function addLog(type, msg) {
+    logs.unshift({ type, msg, time: ts(), id: Date.now() + Math.random() });
+    if (logs.length > 80) logs.pop();
+    renderLog();
+  }
+  function setFilter(f, btn) {
+    activeFilter = f;
+    document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderLog();
+  }
+  function renderLog() {
+    const body     = document.getElementById('log-body');
+    const empty    = document.getElementById('log-empty');
+    const filtered = activeFilter === 'all' ? logs : logs.filter(l => l.type === activeFilter);
+    empty.style.display = filtered.length ? 'none' : 'block';
+    const existingIds   = new Set(Array.from(body.querySelectorAll('.log-item')).map(e => e.dataset.id));
+    filtered.forEach(log => {
+      if (!existingIds.has(String(log.id))) {
+        const dotCls = { relay:'d-relay', sensor:'d-sensor', mqtt:'d-mqtt', reset:'d-reset', system:'d-system' }[log.type] || 'd-system';
+        const tagCls = { relay:'t-relay', sensor:'t-sensor', mqtt:'t-mqtt', reset:'t-reset', system:'t-system' }[log.type] || 't-system';
+        const tagLbl = { relay:'Relay',   sensor:'Sensor',   mqtt:'MQTT',   reset:'Reset',   system:'System'   }[log.type] || log.type;
+        const el     = document.createElement('div');
+        el.className = 'log-item';
+        el.dataset.id = log.id;
+        el.innerHTML = `
+          <div class="log-dot ${dotCls}"></div>
+          <div style="flex:1;min-width:0">
+            <div class="log-msg">${log.msg}<span class="log-tag ${tagCls}">${tagLbl}</span></div>
+            <div class="log-time">${log.time}</div>
+          </div>`;
+        body.insertBefore(el, body.firstChild);
+      }
+    });
+    Array.from(body.querySelectorAll('.log-item')).forEach(el => {
+      if (!filtered.find(l => String(l.id) === el.dataset.id)) el.remove();
+    });
+  }
+
+  /* ── Utils ── */
+  function ts() {
+    return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function updateFooter() {
+    if (lastUpdate)
+      document.getElementById('footer').textContent =
+        'Diperbarui ' + lastUpdate.toLocaleTimeString('id-ID') + ' · ESP32 DHT11 GPIO33 · Relay GPIO 21,19,18,4';
+  }
+
+  /* ── Init ── */
+  renderRelays();
+  addLog('system', 'Dashboard diinisialisasi');
+  addLog('system', 'Menghubungkan ke broker MQTT...');
+  connectMQTT();
+</script>
+</body>
+</html>

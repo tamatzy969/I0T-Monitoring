@@ -1,0 +1,297 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #f5f4f0;
+  --surface:  #ffffff;
+  --surface2: #f0ede8;
+  --border:   rgba(0,0,0,0.08);
+  --border2:  rgba(0,0,0,0.14);
+  --text-1:   #1a1917;
+  --text-2:   #6b6860;
+  --text-3:   #9b9890;
+  --green:    #2d7a4f;
+  --green-bg: #e8f5ee;
+  --amber:    #a05c00;
+  --amber-bg: #fff4e0;
+  --red:      #c0392b;
+  --red-bg:   #fde8e6;
+  --blue:     #1a5fa8;
+  --blue-bg:  #e6f0fb;
+  --gray-bg:  #f0ede8;
+  --font:     'DM Sans', sans-serif;
+  --mono:     'DM Mono', monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:       #1a1917;
+    --surface:  #242320;
+    --surface2: #2e2c29;
+    --border:   rgba(255,255,255,0.08);
+    --border2:  rgba(255,255,255,0.14);
+    --text-1:   #f0ede8;
+    --text-2:   #a09e98;
+    --text-3:   #6b6860;
+    --green:    #4ade80;
+    --green-bg: #0d2e1e;
+    --amber:    #fbbf24;
+    --amber-bg: #2a1e06;
+    --red:      #f87171;
+    --red-bg:   #2a0f0e;
+    --blue:     #60a5fa;
+    --blue-bg:  #0d1e35;
+    --gray-bg:  #2e2c29;
+  }
+}
+
+@keyframes blink   { 0%,100%{opacity:1} 50%{opacity:.3} }
+@keyframes slideIn { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+@keyframes fadeIn  { from{opacity:0} to{opacity:1} }
+
+/* ── Base ── */
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text-1);
+  min-height: 100vh;
+}
+
+/* ── Layout ── */
+.page  { max-width: 800px; margin: 0 auto; padding: 24px 20px 48px; }
+.row   { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.row-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
+.gap-sm { margin-bottom: 12px; }
+.gap-md { margin-bottom: 18px; }
+
+/* ── Header ── */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 24px; padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.header-title { font-size: 16px; font-weight: 600; letter-spacing: -.3px; }
+.header-sub   { font-size: 11px; color: var(--text-3); font-family: var(--mono); margin-top: 3px; }
+
+.mqtt-pill {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-family: var(--mono);
+  padding: 5px 12px; border-radius: 20px;
+  border: 1px solid var(--border2);
+  color: var(--text-3); transition: all .4s;
+}
+.mqtt-pill.connected { border-color: var(--green); color: var(--green); background: var(--green-bg); }
+.mqtt-pill.error     { border-color: var(--red);   color: var(--red);   background: var(--red-bg); }
+.mqtt-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; animation: blink 2s ease-in-out infinite;
+}
+
+/* ── Section label ── */
+.label {
+  font-size: 10px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-3);
+  margin-bottom: 10px;
+}
+
+/* ── Cards ── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+.card-sm { padding: 12px 14px; border-radius: 12px; }
+
+/* ── Sensor cards ── */
+.sensor-card { position: relative; overflow: hidden; cursor: default; }
+.sensor-icon {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--text-3); display: flex; align-items: center;
+  gap: 5px; margin-bottom: 8px;
+}
+.sensor-val  { font-size: 34px; font-weight: 300; letter-spacing: -1.5px; line-height: 1; display: flex; align-items: baseline; gap: 4px; }
+.sensor-unit { font-size: 14px; font-weight: 400; color: var(--text-2); }
+.sensor-sub  { font-size: 11px; color: var(--text-3); margin-top: 6px; font-family: var(--mono); }
+
+.badge {
+  position: absolute; top: 14px; right: 14px;
+  font-size: 10px; font-weight: 500; padding: 3px 8px; border-radius: 10px;
+}
+.badge-normal { background: var(--green-bg); color: var(--green); }
+.badge-warm   { background: var(--amber-bg); color: var(--amber); }
+.badge-hot    { background: var(--red-bg);   color: var(--red); }
+
+/* ── LED strip ── */
+.led-strip { display: flex; align-items: center; gap: 14px; }
+.led-label { font-size: 11px; color: var(--text-3); flex: 1; }
+.led-group { display: flex; align-items: center; gap: 6px; }
+.led {
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 1px solid rgba(0,0,0,.12); transition: all .4s;
+}
+.led-g   { background: #2d7a4f; box-shadow: 0 0 6px rgba(45,122,79,.5); }
+.led-y   { background: #d4860e; box-shadow: 0 0 6px rgba(212,134,14,.5); }
+.led-r   { background: #c0392b; box-shadow: 0 0 6px rgba(192,57,43,.5); }
+.led-off { background: var(--surface2); box-shadow: none; }
+.led-txt { font-size: 10px; color: var(--text-2); font-family: var(--mono); }
+
+/* ── Relay cards ── */
+.relay-card {
+  display: flex; align-items: center; gap: 12px;
+  cursor: pointer; user-select: none; transition: all .2s;
+}
+.relay-card:hover  { border-color: var(--border2); transform: translateY(-1px); }
+.relay-card:active { transform: scale(.98); }
+.relay-card.on     { border-color: var(--green); background: var(--green-bg); }
+
+.relay-toggle {
+  width: 36px; height: 20px; border-radius: 10px; flex-shrink: 0;
+  background: var(--gray-bg); border: 1.5px solid var(--text-3);
+  position: relative; transition: all .25s;
+}
+.relay-toggle::after {
+  content: ''; position: absolute;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: var(--text-3); top: 1.5px; left: 2px; transition: all .25s;
+}
+.relay-card.on .relay-toggle              { background: var(--green); border-color: var(--green); }
+.relay-card.on .relay-toggle::after       { transform: translateX(15px); background: #fff; }
+
+.relay-info  { flex: 1; }
+.relay-name  { font-size: 13px; font-weight: 500; }
+.relay-state { font-size: 10px; font-family: var(--mono); color: var(--text-3); margin-top: 2px; }
+.relay-card.on .relay-state { color: var(--green); }
+
+/* ── Activity log ── */
+.log-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.log-title  { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.log-filter { display: flex; gap: 4px; }
+
+.fbtn {
+  font-size: 10px; padding: 3px 8px; border-radius: 6px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text-3); cursor: pointer; font-family: var(--font); transition: all .15s;
+}
+.fbtn.active { background: var(--text-1); color: var(--bg); border-color: var(--text-1); }
+
+.log-body { max-height: 240px; overflow-y: auto; }
+.log-body::-webkit-scrollbar       { width: 3px; }
+.log-body::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+.log-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 16px; border-bottom: .5px solid var(--border);
+  animation: slideIn .2s ease;
+}
+.log-item:last-child { border-bottom: none; }
+
+.log-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 3px; flex-shrink: 0; }
+.d-relay  { background: var(--blue); }
+.d-sensor { background: var(--amber); }
+.d-mqtt   { background: var(--green); }
+.d-reset  { background: var(--red); }
+.d-system { background: var(--text-3); }
+
+.log-msg  { font-size: 12px; line-height: 1.4; }
+.log-time { font-size: 10px; font-family: var(--mono); color: var(--text-3); margin-top: 2px; }
+
+.log-tag {
+  display: inline-block; font-size: 9px; font-weight: 500;
+  padding: 1px 6px; border-radius: 4px; margin-left: 5px; vertical-align: middle;
+}
+.t-relay  { background: var(--blue-bg);  color: var(--blue); }
+.t-sensor { background: var(--amber-bg); color: var(--amber); }
+.t-mqtt   { background: var(--green-bg); color: var(--green); }
+.t-reset  { background: var(--red-bg);   color: var(--red); }
+.t-system { background: var(--gray-bg);  color: var(--text-2); }
+
+.log-empty {
+  padding: 28px; text-align: center;
+  font-size: 12px; color: var(--text-3); font-family: var(--mono);
+}
+
+/* ── MQTT config table ── */
+.info-row {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; padding: 7px 0;
+}
+.info-row + .info-row { border-top: 1px solid var(--border); }
+.info-k { color: var(--text-3); font-family: var(--mono); }
+.info-v { color: var(--text-2); font-family: var(--mono); font-size: 10px; }
+
+/* ── Reset button ── */
+.reset-btn {
+  width: 100%; padding: 13px; background: transparent;
+  border: 1px solid var(--border2); border-radius: 12px;
+  font-family: var(--font); font-size: 13px; color: var(--text-2);
+  cursor: pointer; transition: all .2s;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.reset-btn:hover { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+
+/* ── Footer ── */
+.footer {
+  text-align: center; font-size: 10px; font-family: var(--mono);
+  color: var(--text-3); margin-top: 14px;
+}
+
+/* ── Notice box ── */
+.notice {
+  background: var(--amber-bg); border: 1px solid var(--amber);
+  border-radius: 10px; padding: 12px 16px;
+  font-size: 11px; color: var(--amber);
+  margin-bottom: 18px; line-height: 1.6;
+}
+.notice strong { font-weight: 600; display: block; margin-bottom: 3px; }
+
+/* ── Heat Alert ── */
+.heat-alert {
+  display: none;
+  align-items: flex-start; gap: 12px;
+  background: var(--red-bg);
+  border: 1.5px solid var(--red);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  animation: slideIn .3s ease;
+  position: relative;
+}
+.heat-alert.visible { display: flex; }
+
+.heat-alert-icon {
+  flex-shrink: 0;
+  color: var(--red);
+  margin-top: 1px;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: .7; transform: scale(1.1); }
+}
+
+.heat-alert-body { flex: 1; min-width: 0; }
+.heat-alert-title {
+  font-size: 13px; font-weight: 600;
+  color: var(--red); margin-bottom: 4px;
+}
+.heat-alert-msg {
+  font-size: 11px; color: var(--red);
+  line-height: 1.5; opacity: .85;
+  font-family: var(--mono);
+}
+
+.heat-alert-close {
+  flex-shrink: 0;
+  background: transparent; border: none;
+  color: var(--red); cursor: pointer;
+  font-size: 13px; opacity: .6;
+  padding: 0 2px; line-height: 1;
+  transition: opacity .15s;
+}
+.heat-alert-close:hover { opacity: 1; }
+
